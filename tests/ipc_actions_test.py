@@ -731,6 +731,7 @@ def main():
             pass
         check("process exits after QUIT", emu.proc.poll() is not None)
 
+        check_record_lock(binary, env, work)
         check_headless_rendering(binary, env, work)
     finally:
         emu.kill()
@@ -778,6 +779,37 @@ def check_headless_rendering(binary, env, work):
               "Denise queue without lock" not in emu.text())
         control.request("QUIT")
         control.close()
+    finally:
+        emu.kill()
+
+
+def check_record_lock(binary, env, work):
+    """A waiting handle must own the byte after the holder unlocks it."""
+    volume = os.path.join(work, "Locks")
+    os.makedirs(os.path.join(volume, "S"))
+    shutil.copyfile(os.path.join(os.path.dirname(__file__), "data", "record_lock.bin"),
+                    os.path.join(volume, "locktest"))
+    with open(os.path.join(volume, "data"), "wb") as f:
+        f.write(b"x")
+    with open(os.path.join(volume, "S", "Startup-Sequence"), "w") as f:
+        f.write("DH0:locktest >DH0:result\n")
+    result = os.path.join(volume, "result")
+    roms = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "roms")
+    emu = Emulator(binary, env, model="A1200", options=(
+        f"kickstart_rom_file={roms}/aros-rom.bin", f"kickstart_ext_rom_file={roms}/aros-ext.bin",
+        f"filesystem2=rw,DH0:Locks:{volume},1"))
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and emu.proc.poll() is None:
+            if os.path.exists(result):
+                with open(result) as f:
+                    reply = f.readline()
+                if reply.endswith("\n"):
+                    check("queued record lock transfers ownership and blocks competitors",
+                          reply.strip() == "PASS", reply.strip())
+                    return
+            time.sleep(0.1)
+        raise AssertionError("no guest lock result:\n" + emu.text()[-1500:])
     finally:
         emu.kill()
 
