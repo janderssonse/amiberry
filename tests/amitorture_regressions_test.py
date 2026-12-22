@@ -207,6 +207,54 @@ def run_cpp(code):
 
 
 class EmulatorRegressions(unittest.TestCase):
+    def test_pending_refresh_slots(self):
+        custom = source("src/custom.cpp")
+        header = source("src/include/custom.h")
+        run_cpp(function(header, "struct rgabuf {") + ";\n" + r"""
+constexpr int RGA_SLOT_TOTAL = 3, CYCLE_REFRESH = 2, CYCLE_STROBE = 4;
+rgabuf rga_pipe[4];
+int rga_slot_first_offset, rga_slot_in_offset, rga_slot_out_offset;
+uaecptr refptr, dummyrgaaddr, bplpt[8];
+struct { uaecptr ip; uae_u16 ir[2]; } cop_state;
+struct { uaecptr pt; } spr[8];
+struct { uaecptr bltdpt, bltcpt, bltbpt, bltapt; } blt_info;
+#define xmalloc(type, count) new type[count]
+#define save_u8(x) (*dst++ = (x))
+#define save_u16(x) do { save_u8((x) >> 8); save_u8(x); } while (0)
+#define save_u32(x) do { save_u16((x) >> 16); save_u16(x); } while (0)
+#define restore_u8() (*src++)
+#define restore_u16() (src += 2, (src[-2] << 8) | src[-1])
+#define restore_u32() (src += 4, (uae_u32(src[-4]) << 24) | (src[-3] << 16) | (src[-2] << 8) | src[-1])
+""" + "\n".join(function(custom, sig) for sig in (
+            "static int getregfrompt(", "static uaecptr *getptfromreg(",
+            "uae_u8 *save_custom_slots(", "uae_u8 *restore_custom_slots(",
+        )) + r"""
+int main() {
+    uae_u8 data[1000];
+    size_t len;
+    for (bool legacy : {false, true}) {
+        memset(rga_pipe, 0, sizeof rga_pipe);
+        rga_slot_first_offset = 2;  // The output slot wraps to entry zero.
+        rga_pipe[3].alloc = rga_pipe[0].alloc = 1;
+        rga_pipe[3].type = CYCLE_REFRESH;
+        rga_pipe[0].type = CYCLE_STROBE;
+        // Older versions saved both pointers as the missing index.
+        rga_pipe[3].p = rga_pipe[0].p = legacy ? nullptr : &refptr;
+        rga_pipe[2].p = nullptr;
+        // A conflict has no slot-type fallback: it needs the saved index.
+        rga_pipe[2].conflict = legacy ? nullptr : &refptr;
+        save_custom_slots(&len, data);
+        memset(rga_pipe, 0, sizeof rga_pipe);
+        assert(restore_custom_slots(data) == data + len);
+        assert(rga_pipe[1].alloc && rga_pipe[1].type == CYCLE_REFRESH);
+        assert(rga_pipe[2].alloc && rga_pipe[2].type == CYCLE_STROBE);
+        assert(rga_pipe[1].p == &refptr && rga_pipe[2].p == &refptr);
+        assert(rga_pipe[0].p == nullptr);
+        assert(rga_pipe[0].conflict == (legacy ? nullptr : &refptr));
+    }
+}
+""")
+
     def test_osd_columns_match_full_upload_across_surface_and_owner_transitions(self):
         renderer = source("src/osdep/opengl_renderer.cpp")
         header = source("src/osdep/opengl_renderer.h")

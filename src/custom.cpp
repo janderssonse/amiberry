@@ -8729,6 +8729,9 @@ static int getregfrompt(uaecptr *pt)
 		return 0x14e;
 	if (pt == &cop_state.ip)
 		return 0x8c;
+	// refresh and strobe slots count the hidden refresh pointer
+	if (pt == &refptr)
+		return 0x028;
 	return -1;
 }
 static uaecptr *getptfromreg(int reg)
@@ -8740,6 +8743,8 @@ static uaecptr *getptfromreg(int reg)
 		return NULL;
 	case 0x000:
 		return &blt_info.bltdpt;
+	case 0x028:
+		return &refptr;
 	case 0x070:
 		return &blt_info.bltcpt;
 	case 0x072:
@@ -8889,6 +8894,10 @@ uae_u8 *restore_custom_slots(uae_u8 *src)
 			r->p = getptfromreg(regidx);
 			regidx = restore_u16();
 			r->conflict = getptfromreg(regidx);
+			// Files saved before REFPTR had an index lost the pointer
+			// of a refresh or strobe slot; handle_rga_out needs it.
+			if ((r->type & (CYCLE_REFRESH | CYCLE_STROBE)) && !r->p)
+				r->p = &refptr;
 		}
 		rga_slot_first_offset = restore_u8();
 		rga_slot_in_offset = (rga_slot_first_offset + 1) & 3;
