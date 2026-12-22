@@ -39,6 +39,7 @@ BEHAVIORAL_TESTS=(
 	"test_fpu_jit_guard_live.sh"
 	"test_fpu_jit_savestate_live.sh"
 	"test_cpu_thread_live.sh"
+	"test_debugger_quit.sh"
 	"test_plugin_search_paths.sh"
 	"test_relocatable_install_paths.sh"
 	"test_relative_paths.sh"

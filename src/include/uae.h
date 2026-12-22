@@ -37,6 +37,7 @@ extern int sleep_resolution;
 
 extern void uae_reset (int, int);
 extern void uae_quit (void);
+extern bool uae_quit_check(void);
 extern void target_shutdown(void);
 extern void uae_restart(struct uae_prefs*, int, const TCHAR*);
 // Restarts the emulation with the pending configuration (changed_prefs),

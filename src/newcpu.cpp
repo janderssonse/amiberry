@@ -4903,6 +4903,15 @@ static bool take_special(uae_u32 x)
 	return (__atomic_fetch_and(&regs.spcflags, ~x, __ATOMIC_SEQ_CST) & x) != 0;
 }
 
+static bool debugger_quit()
+{
+	// A debugger stop need not reach another vsync. Complete a pending
+	// quit here, including statefile_quit, but leave resets to the CPU loop.
+	if (quit_program == -UAE_QUIT && !cpu_worker)
+		uae_quit_check();
+	return quit_program == UAE_QUIT;
+}
+
 static void check_debugger()
 {
 	// The main thread owns the debugger; its guard parks the worker first.
@@ -5131,6 +5140,8 @@ static int do_specialties (int cycles)
 #ifdef DEBUGGER
 		if (debugging) {
 			debug();
+			if (debugger_quit())
+				return 1;
 		}
 #endif
 	}
@@ -5240,6 +5251,8 @@ static void m68k_run_1 ()
 
 	while (!exit) {
 		check_debugger();
+		if (debugger_quit())
+			return;
 		TRY (prb) {
 			while (!exit) {
 				r->opcode = r->ir;
@@ -5311,6 +5324,8 @@ static void m68k_run_1_ce ()
 
 	while (!exit) {
 		check_debugger();
+		if (debugger_quit())
+			return;
 		TRY (prb) {
 			if (first) {
 				if (cpu_tracer < 0) {
@@ -9394,6 +9409,8 @@ void m68k_go (int may_quit)
 		if (debugging)
 			debug ();
 #endif
+		if (debugger_quit())
+			break;
 		if (regs.spcflags & SPCFLAG_MODE_CHANGE) {
 			if (cpu_prefs_changed_flag & 1) {
 				uaecptr pc = m68k_getpc();

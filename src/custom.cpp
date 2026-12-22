@@ -6734,7 +6734,7 @@ static void vsync_start_check(void)
 	}
 }
 
-static bool uae_quit_check(void)
+bool uae_quit_check(void)
 {
 	if (quit_program < 0) {
 #ifdef SAVESTATE
